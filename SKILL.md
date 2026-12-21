@@ -33,7 +33,7 @@ literals (`job.state == "done"`).
 Swift Package Manager (Swift 5.9 tools; iOS 15 or macOS 12; builds in Swift 6 mode):
 
 ```swift
-.package(url: "https://github.com/vocalstack/swift-sdk", from: "2.9.0")
+.package(url: "https://github.com/vocalstack/swift-sdk", from: "2.9.2")
 // target dependencies:
 .product(name: "VocalStack", package: "swift-sdk"),
 .product(name: "VocalStackMic", package: "swift-sdk"),  // only for the microphone

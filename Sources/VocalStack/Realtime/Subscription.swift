@@ -172,11 +172,11 @@ public actor Subscription: AsyncSequence {
             } catch {
                 let reason = (error as? WSClosed)?.reason
                 socketGone = true
-                stopWaiting.set()
                 resolveReady(VocalStackError(code: "engine_unavailable", message: "socket closed before subscribe.ready", retryable: true))
-                if isReady && snapshot == nil && buffering != nil && !closed {
+                if isReady && buffering != nil && !closed {
                     pendingClose = .some(reason)
                 } else {
+                    stopWaiting.set()
                     finishStream(reason)
                 }
                 return
@@ -223,7 +223,7 @@ public actor Subscription: AsyncSequence {
     func catchUp() async {
         let until = monotonicNow() + limits.giveUpAfter
         var n = 0
-        while !closed && !socketGone {
+        while !closed {
             do {
                 try await resnapshot("gap")
                 return
@@ -248,14 +248,14 @@ public actor Subscription: AsyncSequence {
 
     func resnapshot(_ reason: String) async throws {
         let s = try await snap(reason == "gap" ? cursor : nil, options.lang)
-        if (closed || socketGone) && reason == "gap" { return }
+        if closed && reason == "gap" { return }
         snapshot = reason == "initial" || snapshot == nil ? s : merge(snapshot!, s)
         cursor = Swift.max(cursor, s.lastSeq)
         sink.yield(.snapshot(s, reason: reason))
         let held = buffering ?? []
         buffering = nil
         for (_, raw, data) in held { onFrame(raw, data) }
-        if let reason = pendingClose {
+        if buffering == nil, let reason = pendingClose {
             pendingClose = nil
             finishStream(reason ?? nil)
         }

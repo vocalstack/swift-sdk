@@ -1,3 +1,5 @@
+<!-- Generated from https://api.vocalstack.com/docs/guides/quickstart.md; edits here are overwritten. -->
+
 # Quickstart
 
 > An API key, the SDK, and your first transcript in a dozen lines.
@@ -8,23 +10,25 @@
 | `GET /v1/transcriptions/{id}/job` | Get a job |
 | `GET /v1/transcriptions/{id}/transcript` | Get a transcript |
 
-Three steps: create an API key, add the SDK, transcribe a file. The program at the end uploads `talk.mp3` (any mp3, wav, flac, ogg, m4a or mp4 works), waits for its job and prints the transcript.
+Three steps: create an API key, install an SDK, transcribe a file. The program at the end uploads `talk.mp3` (any mp3, wav, flac, ogg, m4a or mp4 works), waits for its job and prints the transcript.
 
 ## 1. Create an API key
 
 Open Developers → API keys and create a key with the **Read** and **Write** permissions. It is shown once: copy it into `VOCALSTACK_API_KEY`. By default a key reaches only what it creates; to read transcriptions made in the dashboard too, pick **Everything on this account** on its **Reach** tab (you can change it later with **Edit key**).
 
-A key is for servers and scripts. Never build one into an iPhone or Mac app you hand out: an app streams through a session your server creates (see [Stream a microphone](stream-a-microphone.md)).
+A key is for servers and scripts. The API refuses one sent from a web page or in a URL, so never put it in browser code; a browser streams through a session your server creates (see [Stream a microphone](stream-a-microphone.md)).
 
-## 2. Add the SDK
+## 2. Install an SDK
 
-One client (`VocalStack`), grouped by resource: `vs.transcriptions`, `vs.broadcasts`, `vs.realtime` and a few more. Every call is `async throws`. It needs iOS 15 or macOS 12 and Swift 5.9 tools, and installs with Swift Package Manager:
+Eight SDKs, one client each, grouped by resource: `vs.transcriptions`, `vs.broadcasts`, `vs.realtime` and a few more (`$vs->transcriptions` in PHP, `vs.Transcriptions` in C# and Go, `vs.transcriptions()` in Java). TypeScript runs on Node 20 or newer and in browsers; Python is asyncio, 3.10 or newer; PHP is synchronous, 8.1 or newer; Java needs 17 or newer (Kotlin too), each call blocking with an `Async` twin; C# is async, on .NET 8 or newer; Go needs 1.22 or newer, with a `context.Context` on every call; Swift is `async throws`, for iOS 15 or macOS 12 and newer, with `VocalStackMic` for the microphone; Ruby is synchronous, 3.1 or newer.
 
 ```swift
-.package(url: "https://github.com/vocalstack/swift-sdk", from: "2.9.0")
+// Package.swift
+.package(url: "https://github.com/vocalstack/swift-sdk", from: "2.9.2"),
+.product(name: "VocalStack", package: "swift-sdk"),
 ```
 
-Add the `VocalStack` product to your target (and `VocalStackMic` for the microphone). In Xcode: File → Add Package Dependencies…, with the same address.
+Each SDK installs from its registry: npm, PyPI, Packagist, Maven Central, NuGet, the Go module proxy, Swift Package Manager (from GitHub) or RubyGems. With HTTP + WebSocket there is nothing to install: the programs use curl and jq, and Node 22's built-in WebSocket (any WebSocket client works).
 
 ## 3. Transcribe a file
 
@@ -40,56 +44,47 @@ Every transcription is real usage: its audio spends the account's credit at the 
 
 ## Complete code
 
-The program runs as it is once `VOCALSTACK_API_KEY` holds one of your API keys. Every program in these guides is one file with `@main`, built the same way: put it in `Sources/<name>/` beside a `Package.swift` like this one.
+Each program runs as it is once `VOCALSTACK_API_KEY` holds one of your API keys.
 
 ### `Terminal`
 
 ```bash
 export VOCALSTACK_API_KEY="<your API key>"
-mkdir -p quickstart/Sources/quickstart && cd quickstart
-# Package.swift and Sources/quickstart/quickstart.swift as below, then:
-swift run quickstart
-```
-
-### `Package.swift`
-
-```swift
-// swift-tools-version:5.9
+mkdir quickstart && cd quickstart
+swift package init --type executable && rm Sources/quickstart/quickstart.swift
+cat > Package.swift <<'EOF'
+// swift-tools-version:6.0
 import PackageDescription
 
 let package = Package(
     name: "quickstart",
     platforms: [.macOS(.v12)],
     dependencies: [.package(url: "https://github.com/vocalstack/swift-sdk", from: "2.9.0")],
-    targets: [
-        .executableTarget(name: "quickstart", dependencies: [.product(name: "VocalStack", package: "swift-sdk")]),
-    ]
+    targets: [.executableTarget(name: "quickstart", dependencies: [.product(name: "VocalStack", package: "swift-sdk")])]
 )
+EOF
+# Save the program as Sources/quickstart/main.swift, then:
+swift run quickstart
 ```
 
-### `quickstart.swift`
+### `Sources/quickstart/main.swift`
 
 ```swift
 import Foundation
 import VocalStack
 
-@main
-struct Quickstart {
-    static func main() async throws {
-        let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
+let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
 
-        let tx = try await vs.transcriptions.create(file: .path("./talk.mp3"))
-        let job = try await vs.transcriptions.waitForJob(tx.id)  // queued -> transcribing -> done
-        guard job.state == "done" else {
-            print("transcription \(job.state): \(job.error ?? "")")
-            exit(1)
-        }
+let tx = try await vs.transcriptions.create(file: .path("./talk.mp3"))
+let job = try await vs.transcriptions.waitForJob(tx.id)  // queued -> transcribing -> done
+guard job.state == "done" else {
+    print("transcription \(job.state): \(job.error ?? "")")
+    exit(1)
+}
 
-        let snapshot = try await vs.transcriptions.transcript(tx.id)
-        for sentence in snapshot.sentences {
-            print(sentence.text)
-        }
-    }
+let snapshot = try await vs.transcriptions.transcript(tx.id)
+for sentence in snapshot.sentences {
+    print(sentence.text)
 }
 ```
 

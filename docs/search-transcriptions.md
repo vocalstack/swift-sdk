@@ -1,3 +1,5 @@
+<!-- Generated from https://api.vocalstack.com/docs/guides/search-transcriptions.md; edits here are overwritten. -->
+
 # Search your transcriptions
 
 > Find transcriptions by words in their name or link, site, language, kind, tag and date, keep the shared ones, and play each with its share code.
@@ -23,11 +25,11 @@
 | `createdAfter`, `createdBefore` | An RFC 3339 time, or a `YYYY-MM-DD` date for the whole day (UTC) |
 | `lifecycle` | `active` (the default), `archived` or `all` |
 
-`GET /v1/transcriptions?q=interview&site=youtube&language=en&createdAfter=2026-01-01` is every English YouTube interview made this year. A value that does not parse (a `kind` of `video`, a date of `yesterday`) is `400 invalid_options`. In Swift the filters are a `TranscriptionFilters` (`TranscriptionFilters.date(_:)` turns a `Date` into a day); `list(filters:)` reads every page of matches and `listPage(cursor:limit:filters:)` reads one.
+`GET /v1/transcriptions?q=interview&site=youtube&language=en&createdAfter=2026-01-01` is every English YouTube interview made this year. A value that does not parse (a `kind` of `video`, a date of `yesterday`) is `400 invalid_options`. In the SDKs, `list()` reads every page of matches and `listPage()` reads one (`list_page` in Python and Ruby, `ListAsync`/`ListPageAsync` in C#, `List`/`ListPage` in Go).
 
 ## 2. Keep the shared ones
 
-`shared: true` keeps the transcriptions with a live share link, and each one carries `shareCode`, the code of its newest link. `shared: false` keeps those with none. A transcription gets a share link when it is created with `shareLink: true`, from the dashboard's Share button, or from `POST /v1/transcriptions/{id}/share-links` (`vs.transcriptions.createShareLink`). A revoked link no longer counts.
+`shared=true` keeps the transcriptions with a live share link, and each one carries `shareCode`, the code of its newest link. `shared=false` keeps those with none. A transcription gets a share link when it is created with `shareLink: true`, from the dashboard's Share button, or from `POST /v1/transcriptions/{id}/share-links`. A revoked link no longer counts.
 
 ## 3. Play them
 
@@ -42,36 +44,28 @@ export function Videos({ codes }: { codes: string[] }) {
 }
 ```
 
-An app reads a shared transcript with the code alone: `vs.shareLinks.open(code)` on a client made with no key.
-
 Anyone with a share code can open that transcript at `/v1/shares/{code}`: share only what you mean to publish.
 
 ## Complete code
 
-Each program runs as it is, in a package set up as in the [Quickstart](quickstart.md), once `VOCALSTACK_API_KEY` holds one of your API keys.
+Each program runs as it is once `VOCALSTACK_API_KEY` holds one of your API keys.
 
-### `search.swift`
+### `Sources/search/main.swift`
 
 ```swift
 import Foundation
 import VocalStack
 
-@main
-struct SearchTranscriptions {
-    static func main() async throws {
-        let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
+let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
 
-        let page = try await vs.transcriptions.listPage(
-            limit: 20,
-            filters: TranscriptionFilters(q: "interview", site: "youtube", language: "en", createdAfter: "2026-01-01"))
-        print("\(page.total ?? page.transcriptions.count) match")
+let page = try await vs.transcriptions.listPage(
+    limit: 20, filters: TranscriptionFilters(q: "interview", site: "youtube", language: "en", createdAfter: "2026-01-01"))
+print("\(page.total ?? page.transcriptions.count) match")
 
-        let videos = try await vs.transcriptions.list(filters: TranscriptionFilters(q: "interview", site: "youtube", shared: true))
+let videos = try await vs.transcriptions.list(filters: TranscriptionFilters(q: "interview", site: "youtube", shared: true))
 
-        let codes = videos.compactMap(\.shareCode)
-        print(codes)
-    }
-}
+let codes = videos.compactMap(\.shareCode)
+print(codes)
 ```
 
 ---
