@@ -586,17 +586,20 @@ public struct Blocked: Codable, Hashable, Sendable {
     public var at: String
     public var contact: String
     public var reason: String
+    public var state: BlockedState?
 
-    public init(at: String, contact: String, reason: String) {
+    public init(at: String, contact: String, reason: String, state: BlockedState? = nil) {
         self.at = at
         self.contact = contact
         self.reason = reason
+        self.state = state
     }
 
     enum CodingKeys: String, CodingKey {
         case at
         case contact
         case reason
+        case state
     }
 }
 

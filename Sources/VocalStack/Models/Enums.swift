@@ -44,6 +44,17 @@ public struct BackgroundSound: OpenEnum {
     public static let remove: BackgroundSound = "remove"
 }
 
+public struct BlockedState: OpenEnum {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let underReview: BlockedState = "under_review"
+    public static let removed: BlockedState = "removed"
+}
+
 public struct Capture: OpenEnum {
     public let rawValue: String
 

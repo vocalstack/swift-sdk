@@ -1,3 +1,5 @@
+<!-- Generated from https://api.vocalstack.com/docs/guides/connect-an-app.md; edits here are overwritten. -->
+
 # Connect an app with one click
 
 > Let the people who use your app connect their VocalStack account with one Authenticate click — OAuth 2.0 authorization code with PKCE, where the access token is an API key — instead of pasting a key.
@@ -43,21 +45,21 @@ The dashboard asks the person to sign in if they are not, then shows your `redir
 
 ## 3. Redeem the code on your server
 
-Within two minutes, post the code with the verifier and the same `redirect_uri` to `POST /v1/connect/token`, form-encoded, from your server. In Swift: `vs.connect.token(code:codeVerifier:redirectUri:)` on a client made with no key, which answers a `ConnectTokenResponse` (`accessToken`, `keyId`, `scope`, `reach`, `workspace`). No API key is needed: the code and its verifier are the proof. The answer carries the key (`access_token`), its id, the granted `scope`, its `reach` and the `workspace` the person picked (its `id`, `name`, whether it is their `personal` one, and `iconUrl`); store the key as you would one your user pasted. It is shown once, in this answer.
+Within two minutes, post the code with the verifier and the same `redirect_uri` to `POST /v1/connect/token`, form-encoded, from your server. No API key is needed: the code and its verifier are the proof. The answer carries the key (`access_token`), its id, the granted `scope`, its `reach` and the `workspace` the person picked (its `id`, `name`, whether it is their `personal` one, and `iconUrl`); store the key as you would one your user pasted. It is shown once, in this answer.
 
-A code works once. A second redemption, a wrong verifier, a different `redirect_uri` or an expired code answers `400` with `{"error": "invalid_grant", "error_description": "…"}` (and spends the code); a missing or repeated parameter is `invalid_request`, any `grant_type` but `authorization_code` is `unsupported_grant_type`. A request from a web page is refused: keys are for servers.
+A code works once. A second redemption, a wrong verifier, a different `redirect_uri` or an expired code answers `400` with `{"error": "invalid_grant", "error_description": "…"}` (and spends the code; a second redemption with the right verifier and `redirect_uri` also revokes the key the first one issued); a missing or repeated parameter is `invalid_request`, any `grant_type` but `authorization_code` is `unsupported_grant_type`. A request from a web page is refused: keys are for servers.
 
 A standard OAuth 2.0 client (an automation platform's built-in OAuth 2 sign-in, an OAuth library) works as it is: give it `https://app.vocalstack.com/connect` as the authorization URL and `https://api.vocalstack.com/v1/connect/token` as the token URL, with PKCE (`S256`), any client ID, no secret and the scope `read write`, and add `client_name` (and `reach` if you want it) to the authorization URL's parameters. Because it sends its `client_id` (or HTTP Basic client authentication), the answer's `token_type` is `Bearer`, so the client sends the key as `Authorization: Bearer`. The answer has no `expires_in` or `refresh_token`: the key lasts until it is revoked.
 
 ## 4. Afterwards
 
-The key is listed in Developers → API keys under your `client_name`, marked as a connected app, where the person can revoke it. Use it like any key: `GET /v1/me` says who it is and names its `workspace` again, so a rename or a new icon reaches your app. A key belongs to one workspace: everything it makes lands there and is billed there, and to work in another workspace the person connects again and picks it. `workspace.iconUrl` is the workspace's own icon (a PNG), a link relative to the API's address that needs no key; it is null when the workspace has none. Connecting again makes a new key and leaves the old one working until it is revoked, so revoke the key you replace, or let the person do it. An app that streams to the account over RTMP makes a stream key of its own with `POST /v1/rtmp/keys`; it works while the app's key does, so revoking the app stops its stream too.
+The key is listed in Developers → API keys under your `client_name`, marked as a connected app, where the person can revoke it. Use it like any key: `GET /v1/me` says who it is and names its `workspace` again, so a rename or a new icon reaches your app. A key belongs to one workspace: everything it makes lands there and is billed there, and to work in another workspace the person connects again and picks it. `workspace.iconUrl` is the workspace's own icon (a PNG), a link relative to the API's address that needs no key; it is null when the workspace has none. Connecting again makes a new key and revokes the one the same person got earlier for the same app (the same `client_name` and `redirect_uri`) and workspace, so your app holds one key per person and workspace. When the person signs out of your app or switches workspace, revoke the key it holds with `POST /v1/connect/revoke`, sent with that key and no body: it answers `204` and the key stops working at once. An app that streams to the account over RTMP makes a stream key of its own with `POST /v1/rtmp/keys`; it works while the app's key does, so revoking the app stops its stream too.
 
 ## Complete code
 
-Each program runs as it is, in a package set up as in the [Quickstart](quickstart.md), once `VOCALSTACK_API_KEY` holds one of your API keys. The code runs on your server; `connectURL()` gives the address to open, and `callback(_:)` takes the redirect's query.
+Each program runs as it is once `VOCALSTACK_API_KEY` holds one of your API keys.
 
-### `connect.swift`
+### `Sources/connect/main.swift`
 
 ```swift
 import CryptoKit
@@ -87,34 +89,33 @@ func randomToken(_ bytes: Int) -> String {
     return base64url((0..<bytes).map { _ in UInt8.random(in: .min ... .max, using: &g) })
 }
 
+struct NotConnected: Error {
+    let why: String
+}
+
 func connectURL() async -> URL {
     let state = randomToken(24)
     let verifier = randomToken(48)
     await pending.keep(state, verifier)
-    let challenge = base64url(SHA256.hash(data: Data(verifier.utf8)))
     var url = URLComponents(string: "\(dashboard)/connect")!
     url.queryItems = [
         URLQueryItem(name: "response_type", value: "code"),
         URLQueryItem(name: "client_name", value: "example.com (My CMS)"),
         URLQueryItem(name: "redirect_uri", value: redirectURI),
         URLQueryItem(name: "state", value: state),
-        URLQueryItem(name: "code_challenge", value: challenge),
+        URLQueryItem(name: "code_challenge", value: base64url(SHA256.hash(data: Data(verifier.utf8)))),
         URLQueryItem(name: "code_challenge_method", value: "S256"),
         URLQueryItem(name: "scope", value: "read write"),
     ]
     return url.url!
 }
 
-struct NotConnected: Error {
-    let why: String
-}
-
 func callback(_ query: [String: String]) async throws -> String {
     guard let verifier = await pending.take(query["state"] ?? "") else { throw NotConnected(why: "unknown or reused state") }
-    if let error = query["error"] { throw NotConnected(why: error) }
+    if let error = query["error"] { throw NotConnected(why: "not connected: \(error)") }
 
-    let token = try await VocalStack(baseURL: "https://api.vocalstack.com").connect.token(
-        code: query["code"] ?? "", codeVerifier: verifier, redirectUri: redirectURI)
+    let vs = VocalStack(baseURL: "https://api.vocalstack.com")
+    let token = try await vs.connect.token(code: query["code"] ?? "", codeVerifier: verifier, redirectUri: redirectURI)
     print("connected to \(token.workspace.name) (\(token.scope))")
 
     let me = try await VocalStack(baseURL: "https://api.vocalstack.com", apiKey: token.accessToken).me.get()
