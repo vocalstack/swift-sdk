@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 public final class VocalStack: Sendable {
-    public static let version = "2.9.0"
+    public static let version = "2.9.4"
 
     public let baseURL: String
     public let realtime: Realtime

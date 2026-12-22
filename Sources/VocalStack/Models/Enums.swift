@@ -44,6 +44,17 @@ public struct BackgroundSound: OpenEnum {
     public static let remove: BackgroundSound = "remove"
 }
 
+public struct BlockedState: OpenEnum {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let underReview: BlockedState = "under_review"
+    public static let removed: BlockedState = "removed"
+}
+
 public struct Capture: OpenEnum {
     public let rawValue: String
 
@@ -671,6 +682,7 @@ public struct TranscriptionOrigin: OpenEnum {
     public static let ottokit: TranscriptionOrigin = "ottokit"
     public static let pipedream: TranscriptionOrigin = "pipedream"
     public static let davinciResolve: TranscriptionOrigin = "davinci_resolve"
+    public static let aiSdk: TranscriptionOrigin = "ai_sdk"
     public static let mcp: TranscriptionOrigin = "mcp"
     public static let broadcast: TranscriptionOrigin = "broadcast"
     public static let unknown: TranscriptionOrigin = "unknown"

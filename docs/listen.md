@@ -1,3 +1,5 @@
+<!-- Generated from https://api.vocalstack.com/docs/guides/listen.md; edits here are overwritten. -->
+
 # Listen
 
 > Follow a transcription as it happens, in any language: subscribe, catch up from a snapshot, then apply live frames in order.
@@ -6,21 +8,21 @@
 |---|---|
 | `GET /v1/transcriptions/{id}/transcript` | Get a transcript |
 | `GET /v1/transcriptions/{id}` | Get a transcription |
-| `WS /v1/transcriptions/{id}/subscribe` | Follow a recording: first frame `subscribe.ready {lastSeq}`, then `GET /v1/transcriptions/{id}/transcript` and discard buffered frames with `seq <= lastSeq`. |
+| `WS /v1/transcriptions/{id}/subscribe` | Follow a recording: first frame `subscribe.ready {lastSeq}`, then `GET /v1/transcriptions/{id}/transcript` and discard buffered frames with `cursor <= lastSeq`. |
 
 Anyone allowed to read a transcription can follow it live over its subscribe socket: the owner with an API key, a reader with a share link's code, anyone at all on a public broadcast. The socket sends what changes from the moment it opens; what was said before is read once, from a snapshot. Getting the two to meet without a gap or a duplicate is the whole trick, and the cursor makes it exact.
 
 ## 1. Find the transcription
 
-Subscribing takes a transcription id. The owner has it already: the transcription's `id` (the publish grant's `transcription.id` is the same), or a broadcast's `currentTranscription.transcriptionId`. Each press of Record on a broadcast makes a new transcription, so a screen waiting for a broadcast to go live opens its events socket (`vs.broadcasts.events(id)`, `WS /v1/broadcasts/{id}/events`, or `vs.transcriptions.events(id)` for one transcription) and gets `transcription.started` with the `transcriptionId` the moment it does. An events socket that falls behind (it reads frames more slowly than they are sent) is closed with code 4004: reconnect. On open it sends the current `transcription.started` when a transcription is live and nothing else again, so a `transcription.ended` sent meanwhile is missed: read the transcription (`vs.transcriptions.get(id)`) or, as its owner, the broadcast once after reconnecting.
+Subscribing takes a transcription id. The owner has it already: the transcription's `id` (the publish grant's `transcription.id` is the same), or a broadcast's `currentTranscription.transcriptionId`. Each press of Record on a broadcast makes a new transcription, so a screen waiting for a broadcast to go live opens its events socket (`WS /v1/broadcasts/{id}/events`, or `/v1/transcriptions/{id}/events` for one transcription) and gets `transcription.started` with the `transcriptionId` the moment it does. An events socket that falls behind (it reads frames more slowly than they are sent) is closed with code 4004: reconnect. On open it sends the current `transcription.started` when a transcription is live and nothing else again, so a `transcription.ended` sent meanwhile is missed: read the transcription (`GET /v1/transcriptions/{id}`) or, as its owner, the broadcast once after reconnecting.
 
 ## 2. Subscribe
 
-`vs.transcriptions.subscribe(id, options:)` opens `WS /v1/transcriptions/{id}/subscribe`. The owner sends the API key as `Authorization: Bearer …` (never in the URL; the SDK does it); a share link's reader adds `shareCode` (`SubscribeOptions(shareCode: "CODE", asOwner: false)`); a public broadcast's listener sends nothing (`asOwner: false`). `lang: "es"` reads it translated (through a share link, the link must allow translation), and VocalStack picks the voice that speaks it ([Live translation and spoken translations](translation-and-voices.md)). The first frame is `subscribe.ready`: the transcription's `state` and `lastSeq`, the cursor the live sequence is at.
+Open `WS /v1/transcriptions/{id}/subscribe`. The owner sends the API key as `Authorization: Bearer …` (never in the URL); a share link's reader adds `shareCode=`; a public broadcast's listener sends nothing. `lang=es` reads it translated (through a share link, the link must allow translation), and VocalStack picks the voice that speaks it ([Live translation and spoken translations](translation-and-voices.md)). The first frame is `subscribe.ready`: the transcription's `state` and `lastSeq`, the cursor the live sequence is at.
 
 ## 3. Catch up
 
-Read `GET /v1/transcriptions/{id}/transcript` (same `lang`, same credential): every sentence and segment up to the snapshot's own `lastSeq`. Every durable frame on the socket carries a `cursor`, gapless per transcription; skip the frames whose `cursor` is at or below the snapshot's `lastSeq` (they are in it already) and apply the rest in order. A listener gets a `noop` frame in place of one withheld from it, so the cursor never skips. If it does jump (a dropped frame, `subscribe.gap`), read the transcript again with `after=<cursor>` and carry on from its `lastSeq`. The Swift `Subscription` does all of this: `subscribe` returns once `subscribe.ready` and the snapshot are in, and iterating it (`for await event in sub`) gives the snapshot first (`.snapshot(snapshot, reason: "initial")`), then only the frames past its cursor (`.frame(frame, seq:)`), and a `.snapshot(…, reason: "gap")` with what a gap missed, merged into `sub.snapshot`. When that second read fails (a rate limit, a network blip) it holds the frames that arrive and asks again, waiting 1, 2, 4 and up to 30 seconds between tries, or as long as a rate limit asks. If the transcript still cannot be read after a minute, or the answer is a refusal, the subscription ends with a `.closed` event whose `reason` is `catch-up failed` (`Subscription.catchUpFailed`): subscribe again to start from a fresh snapshot. To come back after any dropped subscription without reading the whole transcript again, pass the old subscription's `cursor` as `since` (`SubscribeOptions(since: await sub.cursor)`): its first snapshot is then only what changed after that cursor, merged like a gap. A subscriber that falls behind (it reads frames more slowly than they are sent) is closed with code 4004: subscribe again and come back from the last `cursor` you applied, the same way.
+Read `GET /v1/transcriptions/{id}/transcript` (same `lang`, same credential): every sentence and segment up to the snapshot's own `lastSeq`. Every durable frame on the socket carries a `cursor`, gapless per transcription; skip the frames whose `cursor` is at or below the snapshot's `lastSeq` (they are in it already) and apply the rest in order. A listener gets a `noop` frame in place of one withheld from it, so the cursor never skips. If it does jump (a dropped frame, `subscribe.gap`), read the transcript again with `after=<cursor>` and carry on from its `lastSeq`. `vs.transcriptions.subscribe` in the TypeScript SDK (and the subscribe of the Java, C#, Go, Swift and Ruby SDKs) does all of this and hands you the snapshot first. When that second read fails (a rate limit, a network blip) it holds the frames that arrive and asks again, waiting 1, 2, 4 and up to 30 seconds between tries, or as long as a rate limit asks. If the transcript still cannot be read after a minute, or the answer is a refusal, the subscription ends with a `closed` event whose `reason` is `catch-up failed`: subscribe again to start from a fresh snapshot. To come back after any dropped subscription without reading the whole transcript again, pass the old subscription's `cursor` as `since` (`vs.transcriptions.subscribe(id, { since: sub.cursor })`): its first snapshot is then only what changed after that cursor, merged like a gap. A subscriber that falls behind (it reads frames more slowly than they are sent) is closed with code 4004: subscribe again and come back from the last `cursor` you applied, the same way.
 
 ```text
 +0.0s {"type":"subscribe.ready","transcriptionId":"5c0d…","lastSeq":41,"state":"live","instance":"api-1"}
@@ -34,56 +36,47 @@ Read `GET /v1/transcriptions/{id}/transcript` (same `lang`, same credential): ev
 
 ## 4. Follow it live
 
-From there, frames arrive as the transcription goes: `transcript.committed` appends a segment (a subscriber gets no drafts), `transcript.sentence` replaces a whole sentence by `sentenceId`, `transcript.translated` fills a segment's translations, `transcript.amended` (the engine) and `transcript.corrected` (a person) rewrite one in place, and `recording.state` says `live`, `paused`, `ended`, `finalized`. Frames the realtime socket also sends come as `.frame(.server(…))`, the subscriber's own (`recording.state`, `transcript.corrected`…) as `.frame(.subscriber(…))`. Change language without reopening: `await sub.setLanguage("fr")` sends `{"type":"subscribe.update","lang":"fr"}`; then read the snapshot again in it (`vs.transcriptions.transcript(id, lang: "fr")`).
+From there, frames arrive as the transcription goes: `transcript.committed` appends a segment (a subscriber gets no drafts), `transcript.sentence` replaces a whole sentence by `sentenceId`, `transcript.translated` fills a segment's translations, `transcript.amended` (the engine) and `transcript.corrected` (a person) rewrite one in place, and `recording.state` says `live`, `paused`, `ended`, `finalized`. Change language without reopening: send `{"type":"subscribe.update","lang":"fr"}` (`setLanguage` in the SDK), then read the snapshot again in it.
 
 ## 5. When it ends
 
-At `ended` the socket stays open: corrections and the last translations can still arrive until `finalized`. Close it when you are done (`await sub.close()`). Afterwards, the snapshot is the whole transcript, and `vs.transcriptions.get(id)` says how it ended (`state`, `endReason`).
+At `ended` the socket stays open: corrections and the last translations can still arrive until `finalized`. Close it when you are done. Afterwards, the snapshot is the whole transcript, and `GET /v1/transcriptions/{id}` says how it ended (`state`, `endReason`).
 
 ## Complete code
 
-Each program runs as it is, in a package set up as in the [Quickstart](quickstart.md), once `VOCALSTACK_API_KEY` holds one of your API keys.
+Each program runs as it is once `VOCALSTACK_API_KEY` holds one of your API keys.
 
-### `listen.swift`
+### `Sources/listen/main.swift`
 
 ```swift
 import Foundation
 import VocalStack
 
-@main
-struct Listen {
-    static func main() async throws {
-        let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
-        let transcriptionId = CommandLine.arguments[1]  // a transcription's id, or a broadcast's currentTranscription.transcriptionId
+let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
+let transcriptionId = CommandLine.arguments[1]  // a transcription's id, or a broadcast's currentTranscription.transcriptionId
 
-        // The owner, with the key. A share link's reader: VocalStack(baseURL:) with no key
-        // and SubscribeOptions(shareCode: "CODE", asOwner: false); a public broadcast's listener: asOwner: false.
-        let sub = try await vs.transcriptions.subscribe(transcriptionId, options: SubscribeOptions(lang: "es"))
+// The owner, with the key. A share link's reader: VocalStack(baseURL:) with no key
+// and SubscribeOptions(shareCode: "CODE", asOwner: false); a public broadcast's listener: asOwner: false.
+let sub = try await vs.transcriptions.subscribe(transcriptionId, options: SubscribeOptions(lang: "es"))
 
-        // subscribe() returns once subscribe.ready and the snapshot are in: the snapshot
-        // comes first (what was said before you came), then only frames past its cursor, gaps healed.
-        for await event in sub {
-            switch event {
-            case .snapshot(let snapshot, let reason):
-                if reason == "initial" {
-                    print("state:", snapshot.state)
-                    for s in snapshot.sentences { print(s.text, s.translations?["es"] ?? "") }
-                } else {
-                    for seg in snapshot.segments { print(seg.text) }  // what a gap missed
-                }
-            case .frame(.server(.transcriptCommitted(let commit)), _):
-                print(commit.segment.text)
-            case .frame(.server(.transcriptTranslated(let translated)), _):
-                print("  es:", translated.translations["es"] ?? "")
-            case .frame(.subscriber(.recordingState(let state)), _):
-                print("[\(state.state)]")
-                if state.state == "finalized" { await sub.close() }
-            case .closed(let reason):
-                print("closed", reason ?? "")
-            default:
-                break
-            }
-        }
+// subscribe() returns once subscribe.ready and the snapshot are in: what
+// was said before you came, then only frames past its cursor, gaps healed.
+for s in await sub.snapshot?.sentences ?? [] {
+    print(s.text, s.translations?["es"] ?? "")
+}
+
+for await event in sub {
+    guard case .frame(let frame, _) = event else { continue }
+    switch frame {
+    case .server(.transcriptCommitted(let commit)):
+        print(commit.segment.text)
+    case .server(.transcriptTranslated(let translated)):
+        print("  es: \(translated.translations["es"] ?? "")")
+    case .subscriber(.recordingState(let state)):
+        print("[\(state.state)]")
+        if state.state == "finalized" { await sub.close() }
+    default:
+        break
     }
 }
 ```

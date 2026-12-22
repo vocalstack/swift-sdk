@@ -33,7 +33,7 @@ literals (`job.state == "done"`).
 Swift Package Manager (Swift 5.9 tools; iOS 15 or macOS 12; builds in Swift 6 mode):
 
 ```swift
-.package(url: "https://github.com/vocalstack/swift-sdk", from: "2.9.0")
+.package(url: "https://github.com/vocalstack/swift-sdk", from: "2.9.4")
 // target dependencies:
 .product(name: "VocalStack", package: "swift-sdk"),
 .product(name: "VocalStackMic", package: "swift-sdk"),  // only for the microphone
@@ -301,6 +301,6 @@ do {
 - Following a transcription live: `let sub = try await vs.transcriptions.subscribe(id)`,
   then `for await event in sub`: `.snapshot(…)` first, then `.frame(…)` in order, gaps healed.
 - `<base>/llms.txt` lists every operation in a form written for agents.
-  `<base>/llms-full.txt` adds parameters, auth mode, tier and scopes.
+  `<base>/llms-full.txt` adds parameters, auth mode and scopes.
 - `<base>/docs` is the interactive reference. `<base>/v1/openapi.json` is
   the OpenAPI document; the SDK's models are generated from it.
