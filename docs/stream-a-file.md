@@ -1,3 +1,5 @@
+<!-- Generated from https://api.vocalstack.com/docs/guides/stream-a-file.md; edits here are overwritten. -->
+
 # Stream a file at full speed
 
 > Send a file's bytes through a realtime session and read the transcript as fast as the server makes it. Nothing is stored.
@@ -21,15 +23,15 @@ A realtime session can take a whole file instead of a live microphone: you send 
 
 ## 1. Create a file session
 
-`POST /v1/realtime/sessions` with `input: { kind: "file" }` and the usual options (`spokenLanguage`, `translate`, `speakerLabels`): in Swift a `SessionOptions(input: InputOptions(kind: "file"), …)`. A file session sends no drafts unless you ask (`events: { drafts: true }`): a draft previews a live tail, and a file has none. The file's decoded length must fit `limits.maxDurationS` (`vs.realtime.capabilities()`); a longer one is refused with `invalid_audio`.
+`POST /v1/realtime/sessions` with `input: { kind: "file" }` and the usual options (`spokenLanguage`, `translate`, `speakerLabels`). A file session sends no drafts unless you ask (`events: { drafts: true }`): a draft previews a live tail, and a file has none. The file's decoded length must fit `limits.maxDurationS` (`GET /v1/realtime/capabilities`); a longer one is refused with `invalid_audio`. With `input: { kind: "url", url: "https://…" }` the server fetches the file itself: open the socket, send no bytes and no `eof`, and read the same frames.
 
 ## 2. Send the bytes
 
-Open the socket, wait for `session.ready`, then send the file as binary frames in chunks (the SDK sends 256 KB at a time and holds back while the socket's buffer is full), followed by `{"type":"eof"}`. Transcription starts at `eof`: no transcript frame arrives before it. `vs.realtime.transcribeFile` does all of this in one call and returns a `RealtimeTranscript` (`text`, `segments`, `doneReason`, `stats`); with your own session, `session.sendFile(_:)` sends a `FileSource`, a `URL` or `Data` and then `eof`.
+Open the socket, wait for `session.ready`, then send the file as binary frames in chunks (the SDKs send 256 KB at a time and hold back while the socket's buffer is full), followed by `{"type":"eof"}`. Transcription starts at `eof`: no transcript frame arrives before it. `vs.realtime.transcribeFile` (TypeScript and Swift), `vs.realtime.transcribe_file` (Python and Ruby), `$vs->realtime->transcribeFile` (PHP), `vs.realtime().transcribeFile` (Java), `vs.Realtime.TranscribeFileAsync` (C#) and `vs.Realtime.TranscribeFile` (Go) do all of this in one call.
 
 ## 3. Follow the progress
 
-`transcript.progress` arrives on a timer (it is also the keep-alive) with `processedS`, the media seconds transcribed so far, and `totalS` once the file's length is known (`onProgress:`). Commits arrive as they are made, in order, with gapless `seq`; append them (`onCommit:`).
+`transcript.progress` arrives on a timer (it is also the keep-alive) with `processedS`, the media seconds transcribed so far, and `totalS` once the file's length is known. Commits arrive as they are made, in order, with gapless `seq`; append them.
 
 ```text
 +0.0s {"type":"session.ready"}
@@ -44,36 +46,31 @@ Open the socket, wait for `session.ready`, then send the file as binary frames i
 
 ## 4. Finish
 
-After the last commit the server sends `session.done`: `reason` is `eof`, or `max_duration` when a file with no declared length ran past the limit and was cut, and `stats.realtimeFactor` says how much faster than real time it ran. The socket then closes. A server that restarts goes on serving a file's socket until it has to go, and sends it no restart close. When the file is not done by then, the socket drops with no close frame and the same `streamUrl` is accepted once, within about 90 seconds: the server keeps nothing of an upload it did not finish, so send the file again from its first byte, and it is transcribed again from its start (the SDK does this when given a path, a file URL or `Data`). After that, create a new realtime session.
+After the last commit the server sends `session.done`: `reason` is `eof`, or `max_duration` when a file with no declared length ran past the limit and was cut, and `stats.realtimeFactor` says how much faster than real time it ran. The socket then closes. A server that restarts goes on serving a file's socket until it has to go, and sends it no restart close. When the file is not done by then, the socket drops with no close frame and the same `streamUrl` is accepted once, within about 90 seconds: the server keeps nothing of an upload it did not finish, so send the file again from its first byte, and it is transcribed again from its start (the SDKs do this when given a path, a Blob or bytes). After that, create a new realtime session.
 
 ## Complete code
 
-Each program runs as it is, in a package set up as in the [Quickstart](quickstart.md), once `VOCALSTACK_API_KEY` holds one of your API keys.
+Each program runs as it is once `VOCALSTACK_API_KEY` holds one of your API keys.
 
-### `file.swift`
+### `Sources/file/main.swift`
 
 ```swift
 import Foundation
 import VocalStack
 
-@main
-struct StreamFile {
-    static func main() async throws {
-        let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
+let vs = VocalStack(baseURL: "https://api.vocalstack.com", apiKey: ProcessInfo.processInfo.environment["VOCALSTACK_API_KEY"])
 
-        // transcribeFile creates the file session, sends the bytes and eof,
-        // and collects what comes back. Nothing is stored.
-        let result = try await vs.realtime.transcribeFile(
-            .path("./talk.mp3"),
-            options: SessionOptions(speakerLabels: "on", spokenLanguage: "en"),
-            onProgress: { p in print(String(format: "%.0f s of %.0f s", p.processedS, p.totalS ?? 0)) },
-            onCommit: { s in print("#\(s.seq) [\(s.speaker)] \(s.text)") }
-        )
+// transcribeFile creates the file session, sends the bytes and eof, and
+// collects what comes back. Nothing is stored.
+let result = try await vs.realtime.transcribeFile(
+    .path("./talk.mp3"),
+    options: SessionOptions(speakerLabels: "on", spokenLanguage: "en"),
+    onProgress: { p in print("\(String(format: "%.0f", p.processedS)) s of \(p.totalS.map { String(format: "%.0f", $0) } ?? "?") s") },
+    onCommit: { segment in print("#\(segment.seq) [\(segment.speaker)] \(segment.text)") }
+)
 
-        print(result.text)
-        print(result.doneReason ?? "", result.stats.map { "\($0.realtimeFactor)x real time" } ?? "")
-    }
-}
+print(result.text)
+print("\(result.doneReason ?? ""): \(result.stats.map { "\($0.realtimeFactor)" } ?? "")× real time")
 ```
 
 ---

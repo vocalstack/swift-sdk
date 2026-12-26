@@ -586,17 +586,20 @@ public struct Blocked: Codable, Hashable, Sendable {
     public var at: String
     public var contact: String
     public var reason: String
+    public var state: BlockedState?
 
-    public init(at: String, contact: String, reason: String) {
+    public init(at: String, contact: String, reason: String, state: BlockedState? = nil) {
         self.at = at
         self.contact = contact
         self.reason = reason
+        self.state = state
     }
 
     enum CodingKeys: String, CodingKey {
         case at
         case contact
         case reason
+        case state
     }
 }
 
@@ -1624,19 +1627,21 @@ public struct CreateTranscription: Codable, Hashable, Sendable {
     public var keepVideo: Bool?
     public var metadata: MetadataPatch?
     public var name: String?
+    public var page: CapturePage?
     public var settings: SettingsPatch?
     public var shareLink: Bool?
     public var startS: Double?
     public var uploadId: String?
     public var url: String?
 
-    public init(crop: Bool? = nil, durationS: Double? = nil, endS: Double? = nil, keepVideo: Bool? = nil, metadata: MetadataPatch? = nil, name: String? = nil, settings: SettingsPatch? = nil, shareLink: Bool? = nil, startS: Double? = nil, uploadId: String? = nil, url: String? = nil) {
+    public init(crop: Bool? = nil, durationS: Double? = nil, endS: Double? = nil, keepVideo: Bool? = nil, metadata: MetadataPatch? = nil, name: String? = nil, page: CapturePage? = nil, settings: SettingsPatch? = nil, shareLink: Bool? = nil, startS: Double? = nil, uploadId: String? = nil, url: String? = nil) {
         self.crop = crop
         self.durationS = durationS
         self.endS = endS
         self.keepVideo = keepVideo
         self.metadata = metadata
         self.name = name
+        self.page = page
         self.settings = settings
         self.shareLink = shareLink
         self.startS = startS
@@ -1651,6 +1656,7 @@ public struct CreateTranscription: Codable, Hashable, Sendable {
         case keepVideo
         case metadata
         case name
+        case page
         case settings
         case shareLink
         case startS
